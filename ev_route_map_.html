@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>EV Route Optimization — Noida</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --blue: #1A73E8;
+    --blue-dark: #1558B0;
+    --blue-light: #E8F0FE;
+    --green: #34A853;
+    --red: #EA4335;
+    --amber: #FBBC04;
+    --grey: #5F6368;
+    --light: #F8F9FA;
+    --border: #DADCE0;
+    --text: #202124;
+    --text2: #5F6368;
+    --shadow: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08);
+    --shadow-lg: 0 4px 16px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.08);
+  }
+  body { font-family: -apple-system, 'SF Pro Display', 'Segoe UI', sans-serif; background: #E8EAED; color: var(--text); overflow: hidden; height: 100vh; }
+
+  /* Header */
+  #header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    height: 60px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px;
+  }
+  #header .logo { display: flex; align-items: center; gap: 10px; }
+  #header .logo svg { width: 28px; height: 28px; }
+  #header h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; color: var(--text); }
+  #header .badge { font-size: 11px; font-weight: 500; background: var(--blue-light); color: var(--blue); padding: 3px 8px; border-radius: 20px; }
+
+  /* Map */
+  #map { position: fixed; top: 60px; left: 0; right: 0; bottom: 0; z-index: 1; }
+
+  /* Info cards row */
+  #cards {
+    position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; z-index: 100; pointer-events: none;
+  }
+  .card {
+    background: rgba(255,255,255,0.95); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 10px 16px; display: flex; align-items: center; gap: 10px;
+    box-shadow: var(--shadow); pointer-events: auto; min-width: 120px;
+    transition: transform 0.2s; cursor: default;
+  }
+  .card:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); }
+  .card-icon { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+  .card-icon.blue { background: var(--blue-light); }
+  .card-icon.green { background: #E6F4EA; }
+  .card-icon.amber { background: #FEF7E0; }
+  .card-icon.grey { background: #F1F3F4; }
+  .card-label { font-size: 11px; color: var(--text2); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+  .card-value { font-size: 15px; font-weight: 700; color: var(--text); line-height: 1.1; }
+
+  /* Controls panel */
+  #controls {
+    position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(20px);
+    border: 1px solid var(--border); border-radius: 20px;
+    padding: 8px; display: flex; gap: 6px; z-index: 100;
+    box-shadow: var(--shadow-lg);
+  }
+  .btn {
+    padding: 9px 18px; border-radius: 14px; border: none; cursor: pointer;
+    font-size: 13px; font-weight: 600; transition: all 0.18s; letter-spacing: -0.1px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .btn-primary { background: var(--blue); color: white; }
+  .btn-primary:hover { background: var(--blue-dark); }
+  .btn-primary.active { background: var(--blue-dark); }
+  .btn-secondary { background: var(--light); color: var(--text); }
+  .btn-secondary:hover { background: var(--border); }
+  .btn-secondary.active { background: #E8F0FE; color: var(--blue); }
+  .btn-reset { background: #FEF0EE; color: #D93025; }
+  .btn-reset:hover { background: #FDDCDA; }
+
+  /* Sidebar */
+  #sidebar {
+    position: fixed; top: 60px; right: -380px; width: 360px; bottom: 0; z-index: 200;
+    background: white; border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-lg); transition: right 0.32s cubic-bezier(0.4,0,0.2,1);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #sidebar.open { right: 0; }
+  #sidebar-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; justify-content: space-between;
+  }
+  #sidebar-close {
+    width: 32px; height: 32px; border-radius: 10px; background: var(--light);
+    border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    color: var(--text2); font-size: 18px; flex-shrink: 0; transition: background 0.15s;
+  }
+  #sidebar-close:hover { background: var(--border); }
+  .node-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; border-radius: 14px; font-size: 17px;
+    font-weight: 700; margin-bottom: 8px;
+  }
+  .node-badge.path { background: var(--blue); color: white; }
+  .node-badge.regular { background: var(--light); color: var(--text); border: 2px solid var(--border); }
+  .node-badge.start { background: var(--green); color: white; }
+  .node-badge.end { background: var(--red); color: white; }
+  #station-name { font-size: 18px; font-weight: 700; color: var(--text); line-height: 1.2; margin-bottom: 4px; }
+  #station-address { font-size: 13px; color: var(--text2); }
+  #sidebar-body { flex: 1; overflow-y: auto; padding: 16px 20px; }
+  .detail-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--light); }
+  .detail-row:last-child { border-bottom: none; }
+  .detail-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+  .detail-label { font-size: 11px; color: var(--text2); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+  .detail-value { font-size: 15px; font-weight: 600; color: var(--text); }
+  .path-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--blue-light); color: var(--blue);
+    padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    margin-top: 8px;
+  }
+
+  /* Leaflet custom markers */
+  .ev-marker { display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.25); font-weight: 700; font-size: 11px; color: white; cursor: pointer; transition: transform 0.15s; }
+  .ev-marker:hover { transform: scale(1.15); }
+  .ev-marker.path-node { background: var(--blue); width: 36px; height: 36px; font-size: 12px; border: 3px solid white; box-shadow: 0 2px 12px rgba(26,115,232,0.5); }
+  .ev-marker.start-node { background: var(--green); width: 38px; height: 38px; font-size: 13px; border: 3px solid white; }
+  .ev-marker.end-node { background: var(--red); width: 38px; height: 38px; font-size: 13px; border: 3px solid white; }
+  .ev-marker.regular-node { background: var(--grey); width: 26px; height: 26px; font-size: 10px; opacity: 0.75; }
+
+  /* Leaflet overrides */
+  .leaflet-popup-content-wrapper { border-radius: 12px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); }
+  .leaflet-popup-tip { display: none; }
+
+  /* Legend */
+  #legend {
+    position: fixed; bottom: 100px; left: 20px; z-index: 100;
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px 16px; box-shadow: var(--shadow);
+  }
+  .legend-title { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--text); }
+  .legend-item:last-child { margin-bottom: 0; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .legend-line { width: 20px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div id="header">
+  <div class="logo">
+    <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="28" height="28" rx="8" fill="#1A73E8"/>
+      <path d="M15.5 6L9 15h6l-2.5 7 8-10h-6l1-6z" fill="white"/>
+    </svg>
+    <h1>EV Route Optimization</h1>
+  </div>
+  <span class="badge">Noida Network</span>
+</div>
+
+<!-- Info Cards -->
+<div id="cards">
+  <div class="card">
+    <div class="card-icon green">📏</div>
+    <div><div class="card-label">Distance</div><div class="card-value">19.68 km</div></div>
+  </div>
+  <div class="card">
+    <div class="card-icon amber">⏱</div>
+    <div><div class="card-label">Time</div><div class="card-value">46 min</div></div>
+  </div>
+  <div class="card">
+    <div class="card-icon grey">⚡</div>
+    <div><div class="card-label">EV Stops</div><div class="card-value">2</div></div>
+  </div>
+</div>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- Legend -->
+<div id="legend">
+  <div class="legend-title">Legend</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#34A853"></div> Start Node</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#1A73E8"></div> Path EV Station</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#EA4335"></div> End Node</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#5F6368;opacity:0.7"></div> Other Station</div>
+  <div class="legend-item"><div class="legend-line" style="background:#1A73E8"></div> Shortest Path</div>
+</div>
+
+<!-- Controls -->
+<div id="controls">
+  <button class="btn btn-primary active" id="btn-path" onclick="togglePath()">⚡ Shortest Path</button>
+  <button class="btn btn-reset" onclick="resetView()">↺ Reset</button>
+</div>
+
+<!-- Sidebar -->
+<div id="sidebar">
+  <div id="sidebar-header">
+    <div>
+      <div id="node-badge" class="node-badge path">5</div>
+      <div id="station-name">Station Name</div>
+      <div id="station-address">Address</div>
+    </div>
+    <button id="sidebar-close" onclick="closeSidebar()">✕</button>
+  </div>
+  <div id="sidebar-body">
+    <div class="detail-row">
+      <div class="detail-icon" style="background:#E8F0FE">🔌</div>
+      <div><div class="detail-label">Charger Type</div><div class="detail-value" id="detail-charger">—</div></div>
+    </div>
+    <div class="detail-row">
+      <div class="detail-icon" style="background:#E6F4EA">🅿️</div>
+      <div><div class="detail-label">Charging Points</div><div class="detail-value" id="detail-slots">—</div></div>
+    </div>
+    <div class="detail-row">
+      <div class="detail-icon" style="background:#FEF7E0">⏱</div>
+      <div><div class="detail-label">Est. Charging Time</div><div class="detail-value" id="detail-time">—</div></div>
+    </div>
+    <div class="detail-row">
+      <div class="detail-icon" style="background:#F1F3F4">📍</div>
+      <div><div class="detail-label">Node ID</div><div class="detail-value" id="detail-node">—</div></div>
+    </div>
+    <div id="path-indicator" style="display:none">
+      <div class="path-chip">⚡ On Optimal Path</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── DATA ───────────────────────────────────────────────────────────────────
+const STATIONS = [
+  {id:0, name:"START",lat:28.4914,lng:77.4012,address:"Sector 137, Noida",charger:"—",slots:null,charge_time:null},
+  {id:1, name:"Candor N2 Hub",lat:28.5017,lng:77.3834,address:"Sector 135, Noida",charger:"CCS2",slots:1,charge_time:26},
+  {id:2, name:"Charge City Assotech Cresterra",lat:28.5010,lng:77.3851,address:"Sector 135, Noida",charger:"CCS2, Type 2",slots:4,charge_time:24.5},
+  {id:3, name:"Reliable Charge Hub",lat:28.5020,lng:77.3860,address:"Sector 135, Noida",charger:"CCS2, Type 2",slots:14,charge_time:23},
+  {id:4, name:"E-Fill Shree Ram Automobiles",lat:28.5633,lng:77.3728,address:"Sector 80 FNG Road, Noida",charger:"Type 2",slots:1,charge_time:144.1},
+  {id:5, name:"Steadfast Medishield Pvt Ltd",lat:28.5187,lng:77.3865,address:"Noida",charger:"CCS2, Wall",slots:2,charge_time:23.8},
+  {id:6, name:"Tata Power EZ Charge",lat:28.5088,lng:77.3907,address:"ETT Tower Sector 132, Noida",charger:"CCS2",slots:1,charge_time:26.8},
+  {id:7, name:"Noida SEZ Block A (1)",lat:28.5677,lng:77.3554,address:"Phase-2 SEZ Noida",charger:"CCS2",slots:1,charge_time:29},
+  {id:8, name:"Charge City SkymarkOne",lat:28.5488,lng:77.3673,address:"Sector 98, Noida",charger:"CCS2",slots:2,charge_time:25.3},
+  {id:9, name:"Noida SEZ Block A (2)",lat:28.5700,lng:77.3570,address:"Phase-2 SEZ Noida",charger:"CCS2, CHAdeMO, GB/T, Type 2",slots:4,charge_time:29},
+  {id:10,name:"BR-XX Sector 45",lat:28.5702,lng:77.3240,address:"Sector 45, Noida",charger:"Type 2, Wall",slots:1,charge_time:143.4},
+  {id:11,name:"Statiq Windsor Grand",lat:28.5297,lng:77.3434,address:"Sector 126, Noida",charger:"CCS2",slots:2,charge_time:26},
+  {id:12,name:"Statiq Windsor IT Park",lat:28.5303,lng:77.3440,address:"Sector 126, Noida",charger:"CCS2",slots:1,charge_time:27.5},
+  {id:13,name:"Terra Charge Smartworks",lat:28.5318,lng:77.3380,address:"Sector 125, Noida",charger:"CCS2, Wall",slots:2,charge_time:26.8},
+  {id:14,name:"DLF Mall of India",lat:28.5690,lng:77.3210,address:"Sector 18, Noida",charger:"CCS2, Type 2",slots:8,charge_time:28.3},
+  {id:15,name:"Wave Mall Parking",lat:28.5698,lng:77.3218,address:"Sector 18, Noida",charger:"CCS2",slots:2,charge_time:29},
+  {id:16,name:"Wave One Tata Power",lat:28.5705,lng:77.3222,address:"Sector 18, Noida",charger:"CCS2, Type 2",slots:6,charge_time:29},
+  {id:17,name:"1C EV Station Logix Tower",lat:28.5755,lng:77.3085,address:"Sector 32, Noida",charger:"Mixed",slots:25,charge_time:53},
+  {id:18,name:"Max Towers Wall Charger",lat:28.5747,lng:77.3162,address:"Sector 16B, Noida",charger:"Wall",slots:1,charge_time:307.5},
+  {id:19,name:"Statiq Sector 16B",lat:28.5742,lng:77.3168,address:"Sector 16B, Noida",charger:"Type 2, Wall",slots:1,charge_time:144.1},
+  {id:20,name:"EFill World Trade Tower",lat:28.5750,lng:77.3145,address:"Sector 16, Noida",charger:"CCS2",slots:1,charge_time:28.3},
+  {id:21,name:"Bijlify Rajnigandha Market",lat:28.5752,lng:77.3130,address:"Sector 15A, Noida",charger:"CCS2, Wall",slots:4,charge_time:26},
+  {id:22,name:"Savoy Suites",lat:28.5755,lng:77.3138,address:"Sector 16, Noida",charger:"CCS2",slots:1,charge_time:25.3},
+  {id:23,name:"Reliable Charge Head Office",lat:28.5840,lng:77.3098,address:"Sector 2, Noida",charger:"Type 2",slots:1,charge_time:143.4},
+  {id:24,name:"Jio-bp Pulse",lat:28.5852,lng:77.3055,address:"Sector 5, Noida",charger:"CCS2",slots:1,charge_time:27.5},
+  {id:25,name:"TML Sagar Motors FC",lat:28.5855,lng:77.3048,address:"Sector 5, Noida",charger:"CCS2, CHAdeMO",slots:1,charge_time:26.8},
+  {id:26,name:"Allied Kia Tata Power FC",lat:28.5810,lng:77.3070,address:"Sector 11, Noida",charger:"CCS2",slots:1,charge_time:27.5},
+  {id:27,name:"8Aargo Stellar IT Park",lat:28.6110,lng:77.3648,address:"Sector 62, Noida",charger:"CCS2",slots:1,charge_time:30.5},
+  {id:28,name:"Sector 65 Station",lat:28.6098,lng:77.3755,address:"Sector 65, Noida",charger:"J-1772",slots:1,charge_time:143.4},
+  {id:29,name:"Furnco Furniture",lat:28.6088,lng:77.3800,address:"Sector 63, Noida",charger:"Type 2, Wall",slots:2,charge_time:144.1},
+  {id:30,name:"Sagar Motors Showroom",lat:28.6082,lng:77.3808,address:"Sector 63, Noida",charger:"CCS2, Type 2",slots:1,charge_time:26},
+  {id:31,name:"Sector 63 Station A-2",lat:28.6075,lng:77.3820,address:"Sector 63, Noida",charger:"J-1772",slots:1,charge_time:143.4},
+  {id:32,name:"KLJ Noida One Tower C Blink",lat:28.6092,lng:77.3698,address:"Noida One Tower, Sector 62",charger:"CCS2",slots:2,charge_time:29.8},
+  {id:33,name:"Leprosy Mission Skill Centre",lat:28.6105,lng:77.3712,address:"Sector 62, Noida",charger:"CCS2",slots:2,charge_time:29},
+  {id:34,name:"Candor N1 Hub",lat:28.6115,lng:77.3680,address:"Sector 62, Noida",charger:"CCS2",slots:1,charge_time:30.5},
+  {id:35,name:"ChargeSol Khora Sector 62",lat:28.6130,lng:77.3855,address:"Khora Village near Barclay",charger:"CCS2, GB/T, Type 2",slots:5,charge_time:28.3},
+  {id:36,name:"Okaya Center Earthtron",lat:28.6058,lng:77.3840,address:"Sector 62 Industrial Area",charger:"CCS2",slots:2,charge_time:29},
+  {id:37,name:"International Trade Expo Centre",lat:28.6065,lng:77.3865,address:"Sector 62 Industrial Area",charger:"CCS2, Type 2",slots:2,charge_time:29.8},
+  {id:38,name:"EVRE Charging Station",lat:28.521320,lng:77.387915,address:"Noida",charger:"CCS2",slots:2,charge_time:30},
+  {id:39,name:"Battery Smart Charging Station",lat:28.529766,lng:77.403021,address:"Noida",charger:"CCS2, Type 2",slots:3,charge_time:28},
+  {id:40,name:"Sonik Mobility Charging Station",lat:28.580730,lng:77.375899,address:"Noida",charger:"CCS2",slots:2,charge_time:25},
+  {id:41,name:"Delta Charging Station",lat:28.629107,lng:77.375727,address:"Noida",charger:"CCS2",slots:2,charge_time:27},
+  {id:42,name:"END",lat:28.634159,lng:77.364521,address:"Sector 62, Noida",charger:"—",slots:null,charge_time:null}
+];
+
+const INTRA_EDGES = [];
+
+const INTER_EDGES = [];
+
+const SHORTEST_PATH = [0,5,40,42];
+
+// ─── MAP INIT ────────────────────────────────────────────────────────────────
+const map = L.map('map', { zoomControl: false, attributionControl: false })
+  .setView([28.565, 77.352], 12);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  maxZoom: 18, opacity: 0.88
+}).addTo(map);
+
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// ─── LAYERS ──────────────────────────────────────────────────────────────────
+let pathLayer = L.layerGroup().addTo(map);
+let markersLayer = L.layerGroup().addTo(map);
+
+let showPath = true;
+
+const pathSet = new Set();
+for (let i = 0; i < SHORTEST_PATH.length - 1; i++) {
+  pathSet.add(`${SHORTEST_PATH[i]}-${SHORTEST_PATH[i+1]}`);
+}
+const pathNodes = new Set(SHORTEST_PATH);
+
+function getLatLng(id) {
+  const s = STATIONS[id];
+  return [s.lat, s.lng];
+}
+
+function drawPathEdges() {
+  pathLayer.clearLayers();
+  if (!showPath) return;
+  for (let i = 0; i < SHORTEST_PATH.length - 1; i++) {
+    const a = SHORTEST_PATH[i], b = SHORTEST_PATH[i+1];
+    L.polyline([getLatLng(a), getLatLng(b)], {
+      color: '#1A73E8', weight: 4, opacity: 0.92,
+      dashArray: null,
+    }).addTo(pathLayer);
+    // Animated arrow
+    L.polyline([getLatLng(a), getLatLng(b)], {
+      color: '#1A73E8', weight: 2, opacity: 0.5,
+    }).addTo(pathLayer);
+  }
+}
+
+function openSidebar(station) {
+  const isPath = pathNodes.has(station.id);
+  const badge = document.getElementById('node-badge');
+  badge.textContent = station.id;
+  badge.className = 'node-badge ' + (station.id === 0 ? 'start' : station.id === 42 ? 'end' : isPath ? 'path' : 'regular');
+  document.getElementById('station-name').textContent = station.name;
+  document.getElementById('station-address').textContent = station.address;
+  document.getElementById('detail-charger').textContent = station.charger || '—';
+  document.getElementById('detail-slots').textContent = station.slots != null ? station.slots + ' point(s)' : '—';
+  document.getElementById('detail-time').textContent = station.charge_time != null ? station.charge_time + ' min' : '—';
+  document.getElementById('detail-node').textContent = `Node ${station.id}`;
+  document.getElementById('path-indicator').style.display = isPath ? 'block' : 'none';
+  document.getElementById('sidebar').classList.add('open');
+}
+
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+}
+
+function drawMarkers() {
+  markersLayer.clearLayers();
+  STATIONS.forEach(s => {
+    let cls, size;
+    if (s.id === 0) { cls = 'ev-marker start-node'; size = 38; }
+    else if (s.id === 42) { cls = 'ev-marker end-node'; size = 38; }
+    else if (pathNodes.has(s.id)) { cls = 'ev-marker path-node'; size = 36; }
+    else { cls = 'ev-marker regular-node'; size = 26; }
+
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="${cls}" style="width:${size}px;height:${size}px">${s.id === 0 ? 'S' : s.id === 42 ? 'E' : s.id}</div>`,
+      iconSize: [size, size],
+      iconAnchor: [size/2, size/2]
+    });
+
+    L.marker([s.lat, s.lng], { icon, zIndexOffset: pathNodes.has(s.id) ? 100 : 0 })
+      .on('click', () => openSidebar(s))
+      .addTo(markersLayer);
+  });
+}
+
+// Initial draw
+drawPathEdges();
+drawMarkers();
+
+// Fit bounds to path
+const pathCoords = SHORTEST_PATH.map(id => getLatLng(id));
+map.fitBounds(L.latLngBounds(pathCoords).pad(0.35));
+
+// ─── CONTROLS ────────────────────────────────────────────────────────────────
+function togglePath() {
+  showPath = !showPath;
+  const btn = document.getElementById('btn-path');
+  btn.classList.toggle('active', showPath);
+  drawPathEdges();
+}
+
+function resetView() {
+  showPath = true;
+  document.getElementById('btn-path').classList.add('active');
+  drawPathEdges();
+  map.fitBounds(L.latLngBounds(STATIONS.map(s => [s.lat, s.lng])).pad(0.08));
+  closeSidebar();
+}
+
+// Close sidebar on map click
+map.on('click', closeSidebar);
+</script>
+</body>
+</html>
